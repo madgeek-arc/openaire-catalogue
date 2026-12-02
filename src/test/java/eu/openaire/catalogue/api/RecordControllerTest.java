@@ -268,12 +268,12 @@ class RecordControllerTest {
         verify(bundles, never()).approve(any(), any(), any(), any());
         verify(bundles, never()).reject(any(), any(), any(), any());
         verify(bundles, never()).setActive(any(), any(), anyBoolean(), any(), any());
-        verify(bundles, never()).setChannel(any(), any(), any(), anyBoolean(), any());
+        verify(bundles, never()).setChannel(any(), any(), any(), anyBoolean());
     }
 
     @Test
     void onlyTheChannelOfTheApiChangesThroughANodeApi() throws Exception {
-        when(bundles.setChannel(any(), any(), any(), anyBoolean(), any())).thenReturn(List.of("oa"));
+        when(bundles.setChannel(any(), any(), any(), anyBoolean())).thenReturn(List.of("oa"));
 
         mvc.perform(as(delete("/node/services/bundles/openaire.shared/channels/oa"), ADMIN))
                 .andExpect(status().isBadRequest());
@@ -282,9 +282,9 @@ class RecordControllerTest {
         mvc.perform(as(put("/oa/services/bundles/openaire.graph/channels/oa"), ADMIN))
                 .andExpect(status().isOk());
 
-        verify(bundles).setChannel(eq(ResourceKind.SERVICE), eq("openaire.shared"), eq("node"), eq(false), any());
-        verify(bundles).setChannel(eq(ResourceKind.SERVICE), eq("openaire.graph"), eq("oa"), eq(true), any());
-        verify(bundles, times(2)).setChannel(any(), any(), any(), anyBoolean(), any());
+        verify(bundles).setChannel(eq(ResourceKind.SERVICE), eq("openaire.shared"), eq("node"), eq(false));
+        verify(bundles).setChannel(eq(ResourceKind.SERVICE), eq("openaire.graph"), eq("oa"), eq(true));
+        verify(bundles, times(2)).setChannel(any(), any(), any(), anyBoolean());
     }
 
     @Test
@@ -420,7 +420,7 @@ class RecordControllerTest {
                 Map.of("name", "Zenodo", "serviceId", "openaire.zenodo"));
         zenodo.put("properties", Map.of("channels", List.of("node", "oa")));
         stub(ResourceKind.DATASOURCE, zenodo);
-        when(bundles.setChannel(eq(ResourceKind.DATASOURCE), eq("openaire.zenodo"), eq("node"), anyBoolean(), any()))
+        when(bundles.setChannel(eq(ResourceKind.DATASOURCE), eq("openaire.zenodo"), eq("node"), anyBoolean()))
                 .thenReturn(List.of("oa", "node"));
 
         mvc.perform(put("/node/datasources/bundles/openaire.zenodo/channels/node"))
@@ -430,15 +430,13 @@ class RecordControllerTest {
         mvc.perform(as(put("/node/datasources/bundles/openaire.zenodo/channels/node"), ADMIN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[1]").value("node"));
-        verify(bundles).setChannel(eq(ResourceKind.DATASOURCE), eq("openaire.zenodo"), eq("node"), eq(true),
-                any(UserInfo.class));
+        verify(bundles).setChannel(eq(ResourceKind.DATASOURCE), eq("openaire.zenodo"), eq("node"), eq(true));
 
         mvc.perform(as(delete("/node/datasources/bundles/openaire.zenodo/channels/node"), OWNER))
                 .andExpect(status().isForbidden());
         mvc.perform(as(delete("/node/datasources/bundles/openaire.zenodo/channels/node"), ADMIN))
                 .andExpect(status().isOk());
-        verify(bundles).setChannel(eq(ResourceKind.DATASOURCE), eq("openaire.zenodo"), eq("node"), eq(false),
-                any(UserInfo.class));
+        verify(bundles).setChannel(eq(ResourceKind.DATASOURCE), eq("openaire.zenodo"), eq("node"), eq(false));
     }
 
     @Test
@@ -758,7 +756,7 @@ class RecordControllerTest {
 
     @Test
     void aChannelAdministratorChangesOnlyTheirOwnChannelAndKeepsOneListed() throws Exception {
-        when(bundles.setChannel(any(), any(), any(), anyBoolean(), any())).thenReturn(List.of("node"));
+        when(bundles.setChannel(any(), any(), any(), anyBoolean())).thenReturn(List.of("node"));
 
         mvc.perform(as(delete("/oa/services/bundles/openaire.shared/channels/oa"), OA_ADMIN))
                 .andExpect(status().isOk());

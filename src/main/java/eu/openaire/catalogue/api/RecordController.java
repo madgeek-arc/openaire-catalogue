@@ -261,7 +261,7 @@ public abstract class RecordController {
     public List<String> addChannel(@PathVariable String id, @PathVariable String channel,
                                    @Parameter(hidden = true) Authentication auth) {
         requireChangeable(id, channel, auth);
-        return bundles.setChannel(kind, id, channel, true, UserInfo.of(auth));
+        return bundles.setChannel(kind, id, channel, true);
     }
 
     @Operation(summary = "Removes the record from a channel. Removing it from a channel it is not on changes nothing. "
@@ -273,7 +273,7 @@ public abstract class RecordController {
     public List<String> removeChannel(@PathVariable String id, @PathVariable String channel,
                                       @Parameter(hidden = true) Authentication auth) {
         requireChangeable(id, channel, auth);
-        return bundles.setChannel(kind, id, channel, false, UserInfo.of(auth));
+        return bundles.setChannel(kind, id, channel, false);
     }
 
     /**

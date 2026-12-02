@@ -34,8 +34,8 @@ import java.util.Objects;
  * <p>Every new record is pending and inactive. A reviewer approves it, which activates it, or rejects it. Updates keep
  * the status and activity, except that an updated rejected record is pending again, for a new review. Every write is
  * validated against the model of its resource type, and each change is logged in the bundle and published as a
- * {@link BundleEvent}. Logging entries, metadata and provider users are built with the lot1 classes and stored as
- * maps.</p>
+ * {@link BundleEvent}, except a change of channels, which leaves the history and version of the record alone. Logging
+ * entries, metadata and provider users are built with the lot1 classes and stored as maps.</p>
  */
 @Service
 public class BundleService {
@@ -259,22 +259,22 @@ public class BundleService {
     }
 
     /**
-     * Adds a record to a channel, or removes it from one.
+     * Adds a record to a channel, or removes it from one. Channels say where the record is listed, so the change adds
+     * no logging entry, keeps the metadata, and so the version, of the record, and publishes no event.
      *
      * @return the channels of the record
      * @throws ResourceException if the channel is not one of the configured channels
      */
-    public List<String> setChannel(ResourceKind kind, String id, String channel, boolean enabled, UserInfo user) {
+    public List<String> setChannel(ResourceKind kind, String id, String channel, boolean enabled) {
         Map<String, Object> bundle = get(kind, id);
         List<String> channels = Channels.change(bundle, channel, enabled, properties.getChannels());
         if (channels.equals(Channels.of(bundle))) {
             return channels;
         }
         Bundles.properties(bundle).put(Channels.PROPERTY, channels);
-        touchMetadata(bundle, user);
-        log(bundle, user, LoggingInfo.Types.UPDATE, LoggingInfo.ActionType.UPDATED,
-                (enabled ? "Added to" : "Removed from") + " channel '" + channel + "'");
-        return Channels.of(store(kind, bundle, Action.UPDATED, user));
+        Map<String, Object> stored = resources.update(kind.type(), bundle, true);
+        logger.info("{} {} {} channel '{}'", kind.type(), id, enabled ? "added to" : "removed from", channel);
+        return Channels.of(stored);
     }
 
     /**

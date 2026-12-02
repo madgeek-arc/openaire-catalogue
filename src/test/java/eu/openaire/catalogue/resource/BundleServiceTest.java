@@ -309,9 +309,9 @@ class BundleServiceTest {
         service.create(ResourceKind.SERVICE, payload("name", "Argos", "resourceOrganisation", "openaire"), "oa", OWNER);
 
         assertEquals(List.of("oa", "node"),
-                service.setChannel(ResourceKind.SERVICE, "openaire.argos", "node", true, REVIEWER));
+                service.setChannel(ResourceKind.SERVICE, "openaire.argos", "node", true));
         assertEquals(List.of("node"),
-                service.setChannel(ResourceKind.SERVICE, "openaire.argos", "oa", false, REVIEWER));
+                service.setChannel(ResourceKind.SERVICE, "openaire.argos", "oa", false));
     }
 
     @Test
@@ -325,7 +325,7 @@ class BundleServiceTest {
         assertEquals(List.of("node"), Channels.of(provider));
         assertEquals(List.of("node"), Channels.of(datasource));
         assertEquals(List.of("node", "oa"),
-                service.setChannel(ResourceKind.PROVIDER, "openaire", "oa", true, REVIEWER));
+                service.setChannel(ResourceKind.PROVIDER, "openaire", "oa", true));
         assertEquals(List.of("oa"), Channels.of(service.get(ResourceKind.SERVICE, "openaire.zenodo")));
     }
 
@@ -333,13 +333,13 @@ class BundleServiceTest {
     void anUnknownChannelIsRefused() {
         provider("openaire");
         assertThrows(ResourceException.class,
-                () -> service.setChannel(ResourceKind.PROVIDER, "openaire", "eosc", true, REVIEWER));
+                () -> service.setChannel(ResourceKind.PROVIDER, "openaire", "eosc", true));
     }
 
     @Test
     void anUpdateKeepsTheChannels() {
         provider("openaire");
-        service.setChannel(ResourceKind.PROVIDER, "openaire", "node", true, REVIEWER);
+        service.setChannel(ResourceKind.PROVIDER, "openaire", "node", true);
         Map<String, Object> payload = new LinkedHashMap<>(
                 Bundles.payload(service.get(ResourceKind.PROVIDER, "openaire"), ResourceKind.PROVIDER));
         payload.put("name", "OpenAIRE AMKE");
@@ -406,9 +406,27 @@ class BundleServiceTest {
         int published = events.size();
         int logged = loggingInfo("openaire").size();
 
-        assertEquals(List.of("oa"), service.setChannel(ResourceKind.PROVIDER, "openaire", "oa", true, REVIEWER));
+        assertEquals(List.of("oa"), service.setChannel(ResourceKind.PROVIDER, "openaire", "oa", true));
         assertEquals(published, events.size());
         assertEquals(logged, loggingInfo("openaire").size());
+    }
+
+    @Test
+    void aChannelChangeLeavesTheHistoryAndVersionOfTheRecordAlone() {
+        provider("openaire");
+        Map<String, Object> before = service.get(ResourceKind.PROVIDER, "openaire");
+        int published = events.size();
+        int logged = loggingInfo("openaire").size();
+
+        assertEquals(List.of("oa", "node"), service.setChannel(ResourceKind.PROVIDER, "openaire", "node", true));
+        assertEquals(List.of("node"), service.setChannel(ResourceKind.PROVIDER, "openaire", "oa", false));
+
+        Map<String, Object> after = service.get(ResourceKind.PROVIDER, "openaire");
+        assertEquals(List.of("node"), Channels.of(after));
+        assertEquals(before.get("metadata"), after.get("metadata"));
+        assertEquals(Bundles.version(before), Bundles.version(after));
+        assertEquals(logged, loggingInfo("openaire").size());
+        assertEquals(published, events.size());
     }
 
     private void provider(String abbreviation) {
