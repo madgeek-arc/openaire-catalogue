@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping(path = {"node/providers", "node/organisations"}, produces = MediaType.APPLICATION_JSON_VALUE)
-@Tag(name = "providers (Node)", description = "Providers on the node channel")
+@Tag(name = "providers", description = "Providers on the node channel")
 public class NodeProviderController extends ProviderController {
 
     public NodeProviderController(BundleService bundles, RecordGroups groups, AccessRules access,

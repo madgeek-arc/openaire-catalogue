@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping(path = "node/datasources", produces = MediaType.APPLICATION_JSON_VALUE)
-@Tag(name = "datasources (Node)", description = "Datasources on the node channel")
+@Tag(name = "datasources", description = "Datasources on the node channel")
 public class NodeDatasourceController extends DatasourceController {
 
     public NodeDatasourceController(BundleService bundles, RecordGroups groups, AccessRules access) {

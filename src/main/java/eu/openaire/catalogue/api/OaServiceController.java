@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping(path = "oa/services", produces = MediaType.APPLICATION_JSON_VALUE)
-@Tag(name = "services (OpenAIRE)", description = "Services on the oa channel")
+@Tag(name = "services", description = "Services on the oa channel; global reviewers reach every service")
 public class OaServiceController extends ServiceController {
 
     public OaServiceController(BundleService bundles, RecordGroups groups, AccessRules access) {

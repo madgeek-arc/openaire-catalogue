@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping(path = "node/services", produces = MediaType.APPLICATION_JSON_VALUE)
-@Tag(name = "services (Node)", description = "Services on the node channel")
+@Tag(name = "services", description = "Services on the node channel")
 public class NodeServiceController extends ServiceController {
 
     public NodeServiceController(BundleService bundles, RecordGroups groups, AccessRules access) {

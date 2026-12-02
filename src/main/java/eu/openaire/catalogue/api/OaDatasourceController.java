@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping(path = "oa/datasources", produces = MediaType.APPLICATION_JSON_VALUE)
-@Tag(name = "datasources (OpenAIRE)", description = "Datasources on the oa channel")
+@Tag(name = "datasources", description = "Datasources on the oa channel; global reviewers reach every datasource")
 public class OaDatasourceController extends DatasourceController {
 
     public OaDatasourceController(BundleService bundles, RecordGroups groups, AccessRules access) {
