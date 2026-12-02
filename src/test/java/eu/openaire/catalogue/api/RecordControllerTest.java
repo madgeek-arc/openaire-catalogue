@@ -230,10 +230,84 @@ class RecordControllerTest {
     }
 
     @Test
-    void thoseWhoManageARecordReadItOnEveryApi() throws Exception {
-        mvc.perform(as(get("/oa/services/openaire.graph"), OWNER)).andExpect(status().isOk());
-        mvc.perform(as(get("/node/providers/openaire"), OWNER)).andExpect(status().isOk());
+    void thoseWhoManageARecordReadItOnlyThroughTheApisOfItsChannels() throws Exception {
+        mvc.perform(as(get("/oa/services/openaire.openplato"), OWNER)).andExpect(status().isOk());
+        mvc.perform(as(get("/node/services/openaire.openplato"), OWNER)).andExpect(status().isNotFound());
+        mvc.perform(as(get("/oa/services/openaire.graph"), OWNER)).andExpect(status().isNotFound());
+        mvc.perform(as(get("/node/providers/openaire"), OWNER)).andExpect(status().isNotFound());
         mvc.perform(as(get("/node/services/openaire.argos"), STRANGER)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void globalReviewersReachEveryRecordThroughTheOpenAIREApiOnly() throws Exception {
+        mvc.perform(as(get("/oa/services/openaire.graph"), ADMIN)).andExpect(status().isOk());
+        mvc.perform(as(get("/oa/services/bundles/openaire.graph"), ADMIN)).andExpect(status().isOk());
+        mvc.perform(as(get("/node/services/openaire.openplato"), ADMIN)).andExpect(status().isNotFound());
+        mvc.perform(as(get("/node/services/bundles/openaire.openplato"), ADMIN)).andExpect(status().isNotFound());
+        mvc.perform(as(get("/node/services/bundles/openaire.shared"), ADMIN)).andExpect(status().isOk());
+    }
+
+    @Test
+    void noRecordOutsideTheScopeOfTheApiIsChanged() throws Exception {
+        mvc.perform(as(put("/node/services/openaire.argos"), ADMIN).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Argos\",\"resourceOrganisation\":\"openaire\"}"))
+                .andExpect(status().isNotFound());
+        mvc.perform(as(delete("/node/services/openaire.argos"), ADMIN)).andExpect(status().isNotFound());
+        for (String action : List.of("approve", "reject", "activate", "deactivate")) {
+            mvc.perform(as(post("/node/services/bundles/openaire.openplato/" + action), ADMIN))
+                    .andExpect(status().isNotFound());
+        }
+        mvc.perform(as(put("/node/services/bundles/openaire.argos/channels/node"), ADMIN))
+                .andExpect(status().isNotFound());
+        mvc.perform(as(put("/node/services/openaire.argos"), OWNER).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Argos\",\"resourceOrganisation\":\"openaire\"}"))
+                .andExpect(status().isNotFound());
+
+        verify(bundles, never()).update(any(), any(), any(), any(), anyBoolean(), any());
+        verify(bundles, never()).delete(any(), any(), any());
+        verify(bundles, never()).approve(any(), any(), any(), any());
+        verify(bundles, never()).reject(any(), any(), any(), any());
+        verify(bundles, never()).setActive(any(), any(), anyBoolean(), any(), any());
+        verify(bundles, never()).setChannel(any(), any(), any(), anyBoolean(), any());
+    }
+
+    @Test
+    void onlyTheChannelOfTheApiChangesThroughANodeApi() throws Exception {
+        when(bundles.setChannel(any(), any(), any(), anyBoolean(), any())).thenReturn(List.of("oa"));
+
+        mvc.perform(as(delete("/node/services/bundles/openaire.shared/channels/oa"), ADMIN))
+                .andExpect(status().isBadRequest());
+        mvc.perform(as(delete("/node/services/bundles/openaire.shared/channels/node"), ADMIN))
+                .andExpect(status().isOk());
+        mvc.perform(as(put("/oa/services/bundles/openaire.graph/channels/oa"), ADMIN))
+                .andExpect(status().isOk());
+
+        verify(bundles).setChannel(eq(ResourceKind.SERVICE), eq("openaire.shared"), eq("node"), eq(false), any());
+        verify(bundles).setChannel(eq(ResourceKind.SERVICE), eq("openaire.graph"), eq("oa"), eq(true), any());
+        verify(bundles, times(2)).setChannel(any(), any(), any(), anyBoolean(), any());
+    }
+
+    @Test
+    void theProvidersOfAUserAreThoseInTheScopeOfTheApi() throws Exception {
+        Map<String, Object> nodeOwned = bundle(ResourceKind.PROVIDER, "nodeowned", "pending", false,
+                Map.of("name", "Node owned", "users", List.of(Map.of("email", OWNER))));
+        nodeOwned.put("properties", Map.of("channels", List.of("node")));
+        Map<String, Object> openaire = bundle(ResourceKind.PROVIDER, "openaire", "approved", true,
+                Map.of("name", "OpenAIRE", "users", List.of(Map.of("email", OWNER, "name", "Owner"))));
+        openaire.put("properties", Map.of("channels", List.of("oa")));
+        Map<String, Object> other = bundle(ResourceKind.PROVIDER, "other", "approved", true,
+                Map.of("name", "Other", "users", List.of(Map.of("email", STRANGER))));
+        other.put("properties", Map.of("channels", List.of("node")));
+        when(bundles.all(eq(ResourceKind.PROVIDER), any())).thenReturn(List.of(nodeOwned, openaire, other));
+
+        mvc.perform(as(get("/oa/providers/my"), OWNER))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value("openaire"));
+        mvc.perform(as(get("/node/providers/my"), OWNER))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value("nodeowned"));
     }
 
     @Test
@@ -342,23 +416,28 @@ class RecordControllerTest {
 
     @Test
     void onlyReviewersChangeChannels() throws Exception {
-        when(bundles.setChannel(eq(ResourceKind.DATASOURCE), eq("openaire.zenodo"), eq("oa"), anyBoolean(), any()))
-                .thenReturn(List.of("node", "oa"));
+        Map<String, Object> zenodo = bundle(ResourceKind.DATASOURCE, "openaire.zenodo", "approved", true,
+                Map.of("name", "Zenodo", "serviceId", "openaire.zenodo"));
+        zenodo.put("properties", Map.of("channels", List.of("node", "oa")));
+        stub(ResourceKind.DATASOURCE, zenodo);
+        when(bundles.setChannel(eq(ResourceKind.DATASOURCE), eq("openaire.zenodo"), eq("node"), anyBoolean(), any()))
+                .thenReturn(List.of("oa", "node"));
 
-        mvc.perform(put("/node/datasources/bundles/openaire.zenodo/channels/oa")).andExpect(status().isUnauthorized());
-        mvc.perform(as(put("/node/datasources/bundles/openaire.zenodo/channels/oa"), OWNER))
+        mvc.perform(put("/node/datasources/bundles/openaire.zenodo/channels/node"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(as(put("/node/datasources/bundles/openaire.zenodo/channels/node"), OWNER))
                 .andExpect(status().isForbidden());
-        mvc.perform(as(put("/node/datasources/bundles/openaire.zenodo/channels/oa"), ADMIN))
+        mvc.perform(as(put("/node/datasources/bundles/openaire.zenodo/channels/node"), ADMIN))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[1]").value("oa"));
-        verify(bundles).setChannel(eq(ResourceKind.DATASOURCE), eq("openaire.zenodo"), eq("oa"), eq(true),
+                .andExpect(jsonPath("$[1]").value("node"));
+        verify(bundles).setChannel(eq(ResourceKind.DATASOURCE), eq("openaire.zenodo"), eq("node"), eq(true),
                 any(UserInfo.class));
 
-        mvc.perform(as(delete("/node/datasources/bundles/openaire.zenodo/channels/oa"), OWNER))
+        mvc.perform(as(delete("/node/datasources/bundles/openaire.zenodo/channels/node"), OWNER))
                 .andExpect(status().isForbidden());
-        mvc.perform(as(delete("/node/datasources/bundles/openaire.zenodo/channels/oa"), ADMIN))
+        mvc.perform(as(delete("/node/datasources/bundles/openaire.zenodo/channels/node"), ADMIN))
                 .andExpect(status().isOk());
-        verify(bundles).setChannel(eq(ResourceKind.DATASOURCE), eq("openaire.zenodo"), eq("oa"), eq(false),
+        verify(bundles).setChannel(eq(ResourceKind.DATASOURCE), eq("openaire.zenodo"), eq("node"), eq(false),
                 any(UserInfo.class));
     }
 
@@ -559,17 +638,27 @@ class RecordControllerTest {
     }
 
     @Test
-    void aChannelAdministratorListsTheBundlesOfTheirChannelsWhateverTheirActivity() throws Exception {
+    void reviewersListTheBundlesInTheScopeOfTheApiWhateverTheirActivity() throws Exception {
         when(bundles.search(eq(ResourceKind.SERVICE), any())).thenReturn(new Paging<>(0, 0, 0, List.of(), List.of()));
 
-        mvc.perform(as(get("/node/services/bundles").param("channels", "node"), OA_ADMIN)).andExpect(status().isOk());
-        mvc.perform(as(get("/node/services/bundles"), ADMIN)).andExpect(status().isOk());
+        mvc.perform(as(get("/oa/services/bundles").param("channels", "node"), OA_ADMIN)).andExpect(status().isOk());
+        mvc.perform(as(get("/oa/services/bundles"), ADMIN)).andExpect(status().isOk());
+        mvc.perform(as(get("/node/services/bundles").param("channels", "oa"), ADMIN)).andExpect(status().isOk());
 
         ArgumentCaptor<FacetFilter> filter = ArgumentCaptor.forClass(FacetFilter.class);
-        verify(bundles, times(2)).search(eq(ResourceKind.SERVICE), filter.capture());
+        verify(bundles, times(3)).search(eq(ResourceKind.SERVICE), filter.capture());
         assertEquals(List.of("oa"), filter.getAllValues().get(0).getFilter().get("channels"));
         assertNull(filter.getAllValues().get(0).getFilter().get("active"));
         assertNull(filter.getAllValues().get(1).getFilter().get("channels"));
+        assertEquals(List.of("node"), filter.getAllValues().get(2).getFilter().get("channels"));
+    }
+
+    @Test
+    void aChannelAdministratorListsNothingThroughTheApiOfAnotherChannel() throws Exception {
+        mvc.perform(as(get("/node/services/bundles"), OA_ADMIN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+        verify(bundles, never()).search(any(), any());
     }
 
     @Test
@@ -591,11 +680,12 @@ class RecordControllerTest {
         assertFalse(owned.getSelectionFields().contains("resourceOrganisation"));
         assertEquals(List.of("pending"), owned.getFilter().get("status"));
         assertNull(owned.getFilter().get("active"));
-        assertNull(owned.getFilter().get("channels"));
+        assertEquals(List.of("node"), owned.getFilter().get("channels"));
         assertEquals(Map.of("name", Map.of("order", "asc")), owned.getOrderBy());
         FacetFilter contributed = filter.getAllValues().get(1);
         assertEquals("openaire", contributed.getFilter().get("resourceProviders"));
         assertFalse(contributed.getSelectionFields().contains("resourceProviders"));
+        assertEquals(List.of("oa"), contributed.getFilter().get("channels"));
         assertEquals(Map.of("modifiedAt", Map.of("order", "desc")), contributed.getOrderBy());
         FacetFilter overridden = filter.getAllValues().get(2);
         assertEquals("openaire", overridden.getFilter().get("resourceProviders"));
@@ -618,7 +708,11 @@ class RecordControllerTest {
             mvc.perform(as(get(path + "missing"), OWNER)).andExpect(status().isForbidden());
             mvc.perform(as(get(path + "openaire"), ADMIN)).andExpect(status().isOk());
         }
-        verify(bundles, times(2)).search(eq(ResourceKind.SERVICE), any());
+        ArgumentCaptor<FacetFilter> filter = ArgumentCaptor.forClass(FacetFilter.class);
+        verify(bundles, times(2)).search(eq(ResourceKind.SERVICE), filter.capture());
+        for (FacetFilter captured : filter.getAllValues()) {
+            assertNull(captured.getFilter().get("channels"));
+        }
     }
 
     @Test
@@ -631,7 +725,7 @@ class RecordControllerTest {
         mvc.perform(as(get("/node/services/nodeprov.tool"), OWNER))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.resourceProviders[0]").value("openaire"));
-        mvc.perform(as(get("/oa/services/nodeprov.tool"), OWNER)).andExpect(status().isOk());
+        mvc.perform(as(get("/oa/services/nodeprov.tool"), OWNER)).andExpect(status().isNotFound());
         mvc.perform(as(get("/node/services/nodeprov.tool"), STRANGER)).andExpect(status().isNotFound());
         mvc.perform(as(get("/node/services/bundles/missing"), OWNER)).andExpect(status().isForbidden());
         mvc.perform(as(get("/node/services/bundles/missing"), ADMIN)).andExpect(status().isNotFound());

@@ -18,6 +18,6 @@ public class OaProviderController extends ProviderController {
 
     public OaProviderController(BundleService bundles, RecordGroups groups, AccessRules access,
                                 InvitationService invitations, OpenAIREProperties properties) {
-        super(Channels.OA, bundles, groups, access, invitations, properties);
+        super(Channels.OA, true, bundles, groups, access, invitations, properties);
     }
 }

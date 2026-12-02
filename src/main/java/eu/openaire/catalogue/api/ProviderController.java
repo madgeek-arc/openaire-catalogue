@@ -33,19 +33,22 @@ public abstract class ProviderController extends RecordController {
     private final InvitationService invitations;
     private final OpenAIREProperties properties;
 
-    protected ProviderController(String channel, BundleService bundles, RecordGroups groups, AccessRules access,
-                                 InvitationService invitations, OpenAIREProperties properties) {
-        super(ResourceKind.PROVIDER, channel, bundles, groups, access);
+    protected ProviderController(String channel, boolean globalReviewersSeeAll, BundleService bundles,
+                                 RecordGroups groups, AccessRules access, InvitationService invitations,
+                                 OpenAIREProperties properties) {
+        super(ResourceKind.PROVIDER, channel, globalReviewersSeeAll, bundles, groups, access);
         this.invitations = invitations;
         this.properties = properties;
     }
 
-    @Operation(summary = "Returns the providers the signed-in user manages, whatever their status or channels.")
+    @Operation(summary = "Returns the providers the signed-in user manages in the scope of this API, whatever their "
+            + "status.")
     @GetMapping("my")
     @PreAuthorize("@access.isSignedIn(authentication)")
     public List<Map<String, Object>> getMy(@Parameter(hidden = true) Authentication auth) {
         String email = UserInfo.of(auth).email();
         return bundles.all(kind, Map.of()).stream()
+                .filter(bundle -> inScope(bundle, auth))
                 .filter(bundle -> Bundles.userEmails(Bundles.payload(bundle, kind)).contains(email))
                 .map(bundle -> Bundles.payload(bundle, kind))
                 .toList();

@@ -15,6 +15,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class NodeDatasourceController extends DatasourceController {
 
     public NodeDatasourceController(BundleService bundles, RecordGroups groups, AccessRules access) {
-        super(Channels.NODE, bundles, groups, access);
+        super(Channels.NODE, false, bundles, groups, access);
     }
 }

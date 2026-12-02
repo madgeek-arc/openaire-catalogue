@@ -15,6 +15,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class OaServiceController extends ServiceController {
 
     public OaServiceController(BundleService bundles, RecordGroups groups, AccessRules access) {
-        super(Channels.OA, bundles, groups, access);
+        super(Channels.OA, true, bundles, groups, access);
     }
 }

@@ -18,6 +18,6 @@ public class NodeProviderController extends ProviderController {
 
     public NodeProviderController(BundleService bundles, RecordGroups groups, AccessRules access,
                                   InvitationService invitations, OpenAIREProperties properties) {
-        super(Channels.NODE, bundles, groups, access, invitations, properties);
+        super(Channels.NODE, false, bundles, groups, access, invitations, properties);
     }
 }

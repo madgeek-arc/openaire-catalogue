@@ -11,7 +11,8 @@ import eu.openaire.catalogue.security.AccessRules;
  */
 public abstract class DatasourceController extends RecordController {
 
-    protected DatasourceController(String channel, BundleService bundles, RecordGroups groups, AccessRules access) {
-        super(ResourceKind.DATASOURCE, channel, bundles, groups, access);
+    protected DatasourceController(String channel, boolean globalReviewersSeeAll, BundleService bundles,
+                                   RecordGroups groups, AccessRules access) {
+        super(ResourceKind.DATASOURCE, channel, globalReviewersSeeAll, bundles, groups, access);
     }
 }
