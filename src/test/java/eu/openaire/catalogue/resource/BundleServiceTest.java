@@ -22,6 +22,7 @@ import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -129,6 +130,85 @@ class BundleServiceTest {
         assertEquals("Admin User", updatedMetadata.get("modifiedBy"));
         assertEquals(List.of("someone@example.org"), updatedMetadata.get("terms"));
         assertEquals(2, ((List<?>) approved.get("loggingInfo")).size());
+    }
+
+    @Test
+    void blankListEntriesAreNotStored() {
+        provider("athenarc");
+        Map<String, Object> blankLog = payload("type", null, "value", null);
+        Map<String, Object> log = payload("type", "fix", "value", null);
+        Map<String, Object> payload = payload("name", "Amnesia", "resourceOrganisation", "athenarc",
+                "standards", listOf((Object) null),
+                "tags", listOf(null, "privacy", "", " "),
+                "changeLog", listOf(""),
+                "abbreviation", "",
+                "alternativeIdentifiers", listOf(blankLog),
+                "useCases", listOf(payload("title", "", "links", listOf((Object) null))),
+                "trl", null,
+                "certifications", List.of(),
+                "extras", payload("features", listOf(blankLog), "featured", false,
+                        "changeLog", listOf(payload("version", "1", "logs", listOf(blankLog, log))),
+                        "payments", listOf(payload("name", null, "highlight", false))));
+
+        service.create(ResourceKind.SERVICE, payload, "oa", OWNER);
+
+        Map<String, Object> stored = Bundles.payload(service.get(ResourceKind.SERVICE, "athenarc.amnesia"),
+                ResourceKind.SERVICE);
+        for (String field : List.of("standards", "changeLog", "alternativeIdentifiers", "useCases", "trl")) {
+            assertTrue(stored.containsKey(field), field);
+            assertNull(stored.get(field), field);
+        }
+        assertEquals(List.of("privacy"), stored.get("tags"));
+        assertEquals("", stored.get("abbreviation"));
+        assertEquals(List.of(), stored.get("certifications"));
+        assertEquals(payload("features", null, "featured", false,
+                        "changeLog", List.of(payload("version", "1", "logs", List.of(log))),
+                        "payments", List.of(payload("name", null, "highlight", false))),
+                stored.get("extras"));
+    }
+
+    @Test
+    void anUpdateThatOnlyAddsBlankListEntriesChangesNothing() {
+        provider("athenarc");
+        Map<String, Object> created = service.create(ResourceKind.SERVICE, payload("name", "Amnesia",
+                "resourceOrganisation", "athenarc", "standards", null, "tags", List.of("privacy")), "oa", OWNER);
+        int published = events.size();
+        Map<String, Object> resubmitted = new LinkedHashMap<>(Bundles.payload(created, ResourceKind.SERVICE));
+        resubmitted.put("standards", listOf((Object) null));
+        resubmitted.put("tags", listOf("privacy", null, ""));
+
+        Map<String, Object> updated = service.update(ResourceKind.SERVICE, resubmitted, null, OWNER, false, null);
+
+        assertEquals(1, ((List<?>) updated.get("loggingInfo")).size());
+        assertEquals(published, events.size());
+    }
+
+    @Test
+    void resavingARecordStoredWithBlankListEntriesChangesNothing() {
+        provider("athenarc");
+        service.create(ResourceKind.SERVICE, payload("name", "Amnesia", "resourceOrganisation", "athenarc"), "oa",
+                OWNER);
+        Map<String, Object> rejected = service.reject(ResourceKind.SERVICE, "athenarc.amnesia", null, REVIEWER);
+        Map<String, Object> stored = Bundles.payload(table("service").get("athenarc.amnesia"), ResourceKind.SERVICE);
+        stored.put("standards", listOf((Object) null));
+        stored.put("changeLog", listOf(""));
+        int published = events.size();
+
+        Map<String, Object> resaved = service.update(ResourceKind.SERVICE, new LinkedHashMap<>(stored), null, OWNER,
+                false, null);
+
+        assertEquals("rejected", Bundles.status(resaved));
+        assertEquals(Bundles.version(rejected), Bundles.version(resaved));
+        assertEquals(2, ((List<?>) resaved.get("loggingInfo")).size());
+        assertEquals(published, events.size());
+
+        Map<String, Object> edited = new LinkedHashMap<>(stored);
+        edited.put("name", "Amnesia 2");
+        Map<String, Object> updated = service.update(ResourceKind.SERVICE, edited, null, OWNER, false, null);
+
+        assertEquals("pending", Bundles.status(updated));
+        assertNull(Bundles.payload(updated, ResourceKind.SERVICE).get("standards"));
+        assertNull(Bundles.payload(updated, ResourceKind.SERVICE).get("changeLog"));
     }
 
     @Test
@@ -472,5 +552,10 @@ class BundleServiceTest {
             return (T) new ArrayList<>(list.stream().map(BundleServiceTest::copy).toList());
         }
         return value;
+    }
+
+    /** A list that, unlike {@link List#of}, may hold nulls. */
+    private static List<Object> listOf(Object... entries) {
+        return new ArrayList<>(java.util.Arrays.asList(entries));
     }
 }

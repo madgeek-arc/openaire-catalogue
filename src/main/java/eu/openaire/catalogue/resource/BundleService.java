@@ -121,7 +121,7 @@ public class BundleService {
      */
     public Map<String, Object> create(ResourceKind kind, Map<String, Object> payload, String channel,
                                       UserInfo user) {
-        Map<String, Object> body = new LinkedHashMap<>(payload);
+        Map<String, Object> body = Bundles.withoutBlankEntries(payload);
         String id = BundleIds.create(kind, body);
         if (exists(kind, id)) {
             throw new ResourceAlreadyExistsException(id, kind.type());
@@ -152,7 +152,7 @@ public class BundleService {
 
     /**
      * Replaces the payload of a record, keeping its id, status and activity. A rejected record becomes pending again.
-     * An update that changes nothing is not stored or logged. Moving the record to another owner is logged as a move.
+     * An update that changes nothing, apart from blank list entries, is not stored or logged. Moving the record to another owner is logged as a move.
      * A datasource cannot move, because its id is the id of its service.
      *
      * @param mayMove         whether the record may change the provider it belongs to
@@ -173,7 +173,7 @@ public class BundleService {
                     HttpStatus.PRECONDITION_FAILED);
         }
         Map<String, Object> existing = Bundles.payload(bundle, kind);
-        Map<String, Object> body = new LinkedHashMap<>(payload);
+        Map<String, Object> body = Bundles.withoutBlankEntries(payload);
         String owner = ownerField(kind);
         boolean moved = owner != null && !Objects.equals(existing.get(owner), body.get(owner));
         if (moved && (!mayMove || kind == ResourceKind.DATASOURCE)) {
@@ -185,7 +185,7 @@ public class BundleService {
             Bundles.normaliseUserEmails(body);
         }
         body.putIfAbsent(Bundles.CATALOGUE_ID, existing.getOrDefault(Bundles.CATALOGUE_ID, properties.getCatalogueId()));
-        if (body.equals(existing)) {
+        if (body.equals(Bundles.withoutBlankEntries(existing))) {
             return bundle;
         }
 

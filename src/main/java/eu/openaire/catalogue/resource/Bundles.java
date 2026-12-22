@@ -56,6 +56,45 @@ public final class Bundles {
     }
 
     /**
+     * Copies a payload without the blank entries of its lists, at any depth. An entry is blank if it is {@code null},
+     * a blank string, or an object or list that holds only such values. A list left without entries becomes
+     * {@code null}. Blank strings outside lists are kept.
+     */
+    public static Map<String, Object> withoutBlankEntries(Map<String, Object> payload) {
+        Map<String, Object> cleaned = new LinkedHashMap<>();
+        payload.forEach((key, value) -> cleaned.put(key, cleanLists(value)));
+        return cleaned;
+    }
+
+    private static Object cleanLists(Object value) {
+        if (value instanceof Map<?, ?> fields) {
+            Map<Object, Object> cleaned = new LinkedHashMap<>();
+            fields.forEach((key, field) -> cleaned.put(key, cleanLists(field)));
+            return cleaned;
+        }
+        if (value instanceof List<?> entries) {
+            List<Object> cleaned = new ArrayList<>();
+            for (Object entry : entries) {
+                if (!isBlank(entry)) {
+                    cleaned.add(cleanLists(entry));
+                }
+            }
+            return cleaned.isEmpty() && !entries.isEmpty() ? null : cleaned;
+        }
+        return value;
+    }
+
+    private static boolean isBlank(Object value) {
+        return switch (value) {
+            case null -> true;
+            case String text -> text.isBlank();
+            case Map<?, ?> fields -> fields.values().stream().allMatch(Bundles::isBlank);
+            case List<?> entries -> entries.stream().allMatch(Bundles::isBlank);
+            default -> false;
+        };
+    }
+
+    /**
      * Removes an empty {@code extras} object from a payload.
      */
     public static void dropEmptyExtras(Map<String, Object> payload) {
